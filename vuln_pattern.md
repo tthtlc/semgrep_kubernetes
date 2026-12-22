@@ -1,5 +1,10 @@
 # Kubernetes Vulnerability Pattern Book
 
+> **Note:** the executable, deduplicated copies of these rules now live in
+> `rules/` (one YAML file per rule) and are what `myrun.sh` / the Docker image
+> scan by default. This file is kept as the CVE writeup and reference copy;
+> do not pass it alongside `rules/` because the rule IDs overlap.
+
 Ruleset generated from public Kubernetes security advisories (2019-2024).
 Each fence below is a standalone semgrep config. The scanner extracts every
 fenced `yaml` block and passes each one to semgrep as a `--config`.

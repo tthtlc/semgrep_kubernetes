@@ -18,14 +18,14 @@ RUN apt-get update \
 RUN pip install --no-cache-dir 'setuptools<81' semgrep==1.90.0
 
 COPY --from=build /scanner /usr/local/bin/scanner
-COPY vuln_pattern.md /work/vuln_pattern.md
+COPY rules /work/rules
 COPY patterns_100.md /work/patterns_100.md
 
 WORKDIR /work
 VOLUME ["/src", "/out"]
 
 ENTRYPOINT ["/usr/local/bin/scanner"]
-CMD ["--patterns", "/work/vuln_pattern.md", \
+CMD ["--patterns", "/work/rules", \
      "--patterns", "/work/patterns_100.md", \
      "--dir", "/src", \
      "--out", "/out/semgrep_report.json"]

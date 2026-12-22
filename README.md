@@ -12,10 +12,13 @@ severity-sorted summary of the JSON report.
 ├── Dockerfile
 ├── go.mod
 ├── main.go
-├── vuln_pattern.md      # CVE rulebook: 12 standalone semgrep configs
+├── main_test.go
+├── rules/               # 13 curated CVE/hardening rules (one YAML file per rule)
+├── vuln_pattern.md      # CVE writeups for the rules above (reference docs)
 ├── patterns_100.md      # 100-pattern Go/K8s rulebook: 9 configs, 100 rules
 ├── 100_pattern.md       # catalogue the 100 rules implement
-├── myrun.sh             # build + scan wrapper (uses both rulebooks)
+├── GAP_ANALYSIS_PLAN.md # missing coverage + roadmap
+├── myrun.sh             # build + scan wrapper (uses rules/ and patterns_100.md)
 ├── semgrep_security_scanner.md
 └── out/                 # report output (created by run instructions)
 ```
@@ -28,13 +31,17 @@ go build -o scanner .
 
 mkdir -p out
 ./scanner \
-  --patterns vuln_pattern.md \
+  --patterns rules \
   --patterns patterns_100.md \
   --dir ../kubernetes \
   --out out/semgrep_report.json
 ```
 
-Or simply run the wrapper, which builds the binary and uses both rulebooks:
+`--patterns` accepts a markdown rulebook (fenced `yaml` blocks), a single
+semgrep YAML file, or a directory of `.yaml`/`.yml`/`.rules` files. The
+default is the `rules/` directory.
+
+Or simply run the wrapper, which builds the binary and uses both rule sets:
 
 ```bash
 ./myrun.sh ../kubernetes
@@ -45,9 +52,9 @@ directory. Scanning the whole tree is slow because it includes `vendor/`; a
 targeted first pass is much faster:
 
 ```bash
-./scanner --patterns vuln_pattern.md --patterns patterns_100.md \
+./scanner --patterns rules --patterns patterns_100.md \
   --dir ../kubernetes/pkg/volume --out out/report-volume.json
-./scanner --patterns vuln_pattern.md --patterns patterns_100.md \
+./scanner --patterns rules --patterns patterns_100.md \
   --dir ../kubernetes/staging/src/k8s.io/kube-aggregator \
   --out out/report-aggregator.json
 ```
@@ -71,7 +78,7 @@ docker run --rm \
   -v "$(pwd)/../kubernetes/pkg/volume:/src:ro" \
   -v "$(pwd)/out:/out" \
   k8s-vuln-scanner \
-  --patterns /work/vuln_pattern.md \
+  --patterns /work/rules \
   --patterns /work/patterns_100.md \
   --dir /src --out /out/report-volume.json
 ```
@@ -98,15 +105,22 @@ Exit codes:
 
 ## Rulebook notes
 
-* `vuln_pattern.md` holds 12 fenced `yaml` blocks. Each block is a complete
-  semgrep config; add or remove blocks without touching the Go pipeline.
+* `rules/` holds the 13 deduplicated CVE/hardening rules from `/tmp/rules`
+  as one YAML file per rule. See `rules/README.md` for the cleanup summary:
+  170 source files reduced to 12 unique configs / 13 rules; Semgrep internal
+  validator JSON and test artifacts were dropped.
+* `vuln_pattern.md` holds the same CVE writeups with 12 fenced `yaml` blocks
+  and is kept as reference documentation. Do not pass it alongside `rules/`
+  in the same scan because the rule IDs overlap.
 * `patterns_100.md` implements the 100-pattern catalogue in `100_pattern.md`
   as 100 executable Semgrep rules across 9 config blocks (injection, path
   traversal, cryptography, secrets, auth, concurrency, deserialization,
   Kubernetes-specific, and miscellaneous checks). Rule IDs are prefixed
   `go100-NN-` and map 1:1 to the catalogue.
-* `--patterns` is repeatable, so any number of rulebooks can be scanned in one
-  pass. `myrun.sh` passes both `vuln_pattern.md` and `patterns_100.md`.
+* `--patterns` is repeatable, so any number of rulebooks or directories can
+  be scanned in one pass. `myrun.sh` passes `rules/` and `patterns_100.md`.
+* `GAP_ANALYSIS_PLAN.md` lists vulnerability classes not yet covered and a
+  phased plan to add them.
 * The CVE rules cover CVE-2024-10220, CVE-2024-9042, CVE-2023-3676/3955,
   CVE-2022-3172, CVE-2021-25741, CVE-2019-11253, CVE-2020-8554,
   CVE-2023-2431/2024-3177, CVE-2021-25737, two generic Go hardening checks,

@@ -29,7 +29,7 @@ mkdir -p "$(dirname "$report")"
 
 echo "[*] Scanning: $target"
 ./scanner \
-  --patterns vuln_pattern.md \
+  --patterns rules \
   --patterns patterns_100.md \
   --dir "$target" \
   --out "$report"

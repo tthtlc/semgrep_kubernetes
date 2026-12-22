@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,13 +50,13 @@ func (s *stringList) Set(v string) error {
 
 func main() {
 	var patternsFiles stringList
-	flag.Var(&patternsFiles, "patterns", "path to a rulebook markdown file (repeatable; default vuln_pattern.md)")
+	flag.Var(&patternsFiles, "patterns", "rulebook markdown file, semgrep YAML rule file, or directory of YAML rules (repeatable; default rules)")
 	vulnDir := flag.String("dir", "vuln_directory", "source directory to scan")
 	outFile := flag.String("out", "semgrep_report.json", "JSON report output")
 	flag.Parse()
 
 	if len(patternsFiles) == 0 {
-		patternsFiles = append(patternsFiles, "vuln_pattern.md")
+		patternsFiles = append(patternsFiles, "rules")
 	}
 
 	tmpDir, err := os.MkdirTemp("", "k8s-semgrep-rules-")
@@ -66,24 +67,15 @@ func main() {
 
 	var configFiles []string
 	blockIndex := 0
-	for _, patternsFile := range patternsFiles {
-		fmt.Printf("[*] Parsing rule book: %s\n", patternsFile)
-		raw, err := os.ReadFile(patternsFile)
+	for _, patternsPath := range patternsFiles {
+		fmt.Printf("[*] Loading rules: %s\n", patternsPath)
+		configs, err := loadRuleConfigs(patternsPath)
 		if err != nil {
-			fatalf("read %s: %v", patternsFile, err)
+			fatalf("%v", err)
 		}
+		fmt.Printf("[*] Loaded %d semgrep config block(s) from %s\n", len(configs), patternsPath)
 
-		blocks := yamlFence.FindAllStringSubmatch(string(raw), -1)
-		if len(blocks) == 0 {
-			fatalf("no ```yaml fenced blocks found in %s", patternsFile)
-		}
-		fmt.Printf("[*] Extracted %d semgrep config blocks from %s\n", len(blocks), patternsFile)
-
-		for _, m := range blocks {
-			cfg := m[1]
-			if !strings.Contains(cfg, "rules:") {
-				cfg = "rules:\n" + indent(cfg, "  ")
-			}
+		for _, cfg := range configs {
 			p := filepath.Join(tmpDir, fmt.Sprintf("rule_%03d.yaml", blockIndex))
 			blockIndex++
 			if err := os.WriteFile(p, []byte(cfg), 0o644); err != nil {
@@ -193,6 +185,83 @@ func main() {
 	if len(report.Results) > 0 {
 		os.Exit(1) // signal findings to CI
 	}
+}
+
+// loadRuleConfigs accepts three input forms:
+//   - a directory of *.yaml / *.yml / *.rules semgrep config files
+//   - a single semgrep YAML config file
+//   - a rulebook markdown file with fenced ```yaml blocks
+func loadRuleConfigs(path string) ([]string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", path, err)
+	}
+
+	if info.IsDir() {
+		var files []string
+		err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				return nil
+			}
+			switch strings.ToLower(filepath.Ext(p)) {
+			case ".yaml", ".yml", ".rules":
+				files = append(files, p)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("walk %s: %w", path, err)
+		}
+		sort.Strings(files)
+		if len(files) == 0 {
+			return nil, fmt.Errorf("no rule files (*.yaml, *.yml, *.rules) found in %s", path)
+		}
+		var configs []string
+		for _, f := range files {
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %w", f, err)
+			}
+			if strings.TrimSpace(string(raw)) == "" {
+				continue
+			}
+			configs = append(configs, normalizeConfig(string(raw)))
+		}
+		return configs, nil
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".yaml", ".yml", ".rules":
+		if strings.TrimSpace(string(raw)) == "" {
+			return nil, fmt.Errorf("empty rule file: %s", path)
+		}
+		return []string{normalizeConfig(string(raw))}, nil
+	}
+
+	blocks := yamlFence.FindAllStringSubmatch(string(raw), -1)
+	if len(blocks) == 0 {
+		return nil, fmt.Errorf("no ```yaml fenced blocks found in %s", path)
+	}
+	configs := make([]string, 0, len(blocks))
+	for _, m := range blocks {
+		configs = append(configs, normalizeConfig(m[1]))
+	}
+	return configs, nil
+}
+
+func normalizeConfig(cfg string) string {
+	if !strings.Contains(cfg, "rules:") {
+		cfg = "rules:\n" + indent(cfg, "  ")
+	}
+	return cfg
 }
 
 func indent(s, prefix string) string {

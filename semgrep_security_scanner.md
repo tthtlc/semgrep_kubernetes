@@ -3,8 +3,10 @@
 
 > **Update:** this design document describes the original CVE-focused pipeline.
 > The scanner now also loads `patterns_100.md` (the 100 patterns catalogued in
-> `100_pattern.md`) through a repeatable `--patterns` flag. See `README.md` for
-> the current run instructions.
+> `100_pattern.md`) through a repeatable `--patterns` flag, and accepts
+> directories or direct YAML rule files (`rules/` holds the deduplicated CVE
+> rules formerly written to `vuln_pattern.md`). See `README.md` for the
+> current run instructions and `GAP_ANALYSIS_PLAN.md` for coverage gaps.
 
 Below is a complete, working implementation. It is organised as four artifacts:
 

@@ -1,0 +1,7 @@
+rules:
+  - id: k8s-insecure-tls-skip-verify
+    languages: [go]
+    message: tls.Config with InsecureSkipVerify=true
+    severity: WARNING
+    pattern: |
+      tls.Config{..., InsecureSkipVerify: true, ...}

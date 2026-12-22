@@ -1,0 +1,10 @@
+rules:
+  - id: k8s-hostpath-volume-mounted
+    languages: [yaml]
+    message: |
+      hostPath volume grants a pod access to the node filesystem; avoid it for
+      tenant-controlled workloads.
+    severity: WARNING
+    pattern: |
+      hostPath:
+        ...

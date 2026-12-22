@@ -1,0 +1,14 @@
+rules:
+  - id: k8s-sys-admin-capability
+    languages: [yaml]
+    message: |
+      Container requests CAP_SYS_ADMIN — effectively root; enables container
+      escape and mount manipulation.
+    severity: ERROR
+    pattern: |
+      capabilities:
+        ...
+        add:
+          - ...
+          - SYS_ADMIN
+          - ...

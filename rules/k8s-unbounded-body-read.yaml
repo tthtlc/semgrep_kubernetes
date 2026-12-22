@@ -1,0 +1,11 @@
+rules:
+  - id: k8s-unbounded-body-read
+    languages: [go]
+    message: io.ReadAll on http.Request.Body without LimitReader
+    severity: WARNING
+    patterns:
+      - pattern: io.ReadAll($REQ.Body)
+      - pattern-not-inside: |
+          $R = io.LimitReader(...)
+          ...
+          io.ReadAll($R)
